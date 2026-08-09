@@ -177,7 +177,12 @@ public abstract class UILoop implements Console.Directory {
 	synchronized(ui) {
 	    curs = ui.getcurs(ui.mc);
 	}
-	if(curs instanceof Resource) {
+	if((curs instanceof Resource) && (curs == Widget.CursorQuery.defcurs)) {
+	    if(curs != lastcursor) {
+		wnd.cursor(Cursor.Std.POINTER);
+		curshotspot = Coord.z;
+	    }
+	} else if(curs instanceof Resource) {
 	    Resource res = (Resource)curs;
 	    if(curscaps == null) {
 		if(!(lastcursor instanceof Resource))
