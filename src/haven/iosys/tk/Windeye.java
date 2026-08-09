@@ -48,6 +48,9 @@ public interface Windeye {
     public State state();
     public boolean focused();
     public default Visibility visible() {return(Visibility.UNKNOWN);}
+    /* Ratio between size() (physical surface pixels) and the window's
+     * logical/OS coordinate space, e.g. 2 on a 2x Retina display. */
+    public default float scale() {return(1);}
 
     public Environment env();
     public void swapbuffers(Render g, Object mode);

@@ -1132,7 +1132,7 @@ public class UI {
     private static void initscale() {
 	synchronized(UI.class) {
 	    if(maxscale < 0) {
-		double fscale = 1.25;
+		double fscale = 4.0;
 		double sscale = 1.00;
 		try {
 		    /* XXX: This ain't right, but arguably so isn't

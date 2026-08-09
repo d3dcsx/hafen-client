@@ -111,6 +111,7 @@ public class JOGLToolkit extends AWTToolkit {
     public class JOGLPanel extends GLCanvas {
 	public Area shape = Area.sized(Coord.z);
 	public PanelEnvironment env;
+	public volatile float curscale = 1;
 	private int cursi, pstate = 0;
 
 	public JOGLPanel() {
@@ -123,17 +124,13 @@ public class JOGLToolkit extends AWTToolkit {
 
 		public void init(GLAutoDrawable d) {
 		    setAutoSwapBufferMode(false);
-		    /* XXX: This apparently fixes a scaling problem on
-		     * OSX, and doesn't seem to have any effect on
-		     * other platforms. It seems like a weird
-		     * workaround, and I do wonder if there isn't some
-		     * underlying bug in JOGL instead, but it hasn't
-		     * broken anything yet, so I guess why not. */
-		    setSurfaceScale(new float[] {1, 1});
+		    float[] max = getMaximumSurfaceScale(new float[2]);
+		    setSurfaceScale(max);
+		    curscale = max[0];
 		}
 
 		public void reshape(GLAutoDrawable d, int x, int y, int w, int h) {
-		    shape = Area.sized(Coord.of(x, y), Coord.of(w, h));
+		    shape = Area.sized(Coord.of(x, y), Coord.of(d.getSurfaceWidth(), d.getSurfaceHeight()));
 		}
 
 		public void dispose(GLAutoDrawable d) {
@@ -227,6 +224,12 @@ public class JOGLToolkit extends AWTToolkit {
 	}
 
 	protected JOGLPanel panel() {return(panel);}
+
+	protected float mscale() {return(panel.curscale);}
+
+	public Coord size() {return(panel.shape.sz());}
+
+	public float scale() {return(panel.curscale);}
 
 	public Environment env() {
 	    if(panel.env == null) {

@@ -207,7 +207,7 @@ public class Client implements Console.Directory {
 	    Utils.setprefb("mainwnd/max", true);
 	    break;
 	case NORMAL:
-	    Utils.setprefc("mainwnd/size", wnd.size());
+	    Utils.setprefc("mainwnd/size", wnd.size().div((double)wnd.scale()));
 	    Utils.setprefb("mainwnd/max", false);
 	    break;
 	}

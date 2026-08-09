@@ -53,7 +53,6 @@ import static java.awt.event.KeyEvent.*;
 public abstract class AWTToolkit implements Toolkit {
     public static void initawt1() {
 	try {
-	    System.setProperty("sun.java2d.uiScale.enabled", "false");
 	    System.setProperty("apple.awt.application.name", "Haven & Hearth");
 	} catch(Throwable e) {
 	    new Warning(e, "AWT initialization failed").issue();
@@ -220,14 +219,16 @@ public abstract class AWTToolkit implements Toolkit {
 
     public static class AWTMouseEvent {
 	public final java.awt.event.MouseEvent awt;
+	public final float scale;
 	private Set<Key.Mod> mods = null;
 	private Set<MouseBtn> held = null;
 
-	public AWTMouseEvent(java.awt.event.MouseEvent awt) {
+	public AWTMouseEvent(java.awt.event.MouseEvent awt, float scale) {
 	    this.awt = awt;
+	    this.scale = scale;
 	}
 
-	public Coord wndc() {return(Coord.of(awt.getX(), awt.getY()));}
+	public Coord wndc() {return(Coord.of(Math.round(awt.getX() * scale), Math.round(awt.getY() * scale)));}
 	public Set<MouseBtn> held() {
 	    if(held == null) {
 		int mod = awt.getModifiersEx();
@@ -260,19 +261,19 @@ public abstract class AWTToolkit implements Toolkit {
 	}
     }
     public static class AWTMouseDownEvent extends AWTMouseEvent implements MouseDownEvent {
-	public AWTMouseDownEvent(java.awt.event.MouseEvent awt) {super(awt);}
+	public AWTMouseDownEvent(java.awt.event.MouseEvent awt, float scale) {super(awt, scale);}
     }
     public static class AWTMouseUpEvent extends AWTMouseEvent implements MouseUpEvent {
-	public AWTMouseUpEvent(java.awt.event.MouseEvent awt) {super(awt);}
+	public AWTMouseUpEvent(java.awt.event.MouseEvent awt, float scale) {super(awt, scale);}
     }
     public static class AWTMouseMoveEvent extends AWTMouseEvent implements MouseMoveEvent {
-	public AWTMouseMoveEvent(java.awt.event.MouseEvent awt) {super(awt);}
+	public AWTMouseMoveEvent(java.awt.event.MouseEvent awt, float scale) {super(awt, scale);}
     }
     public static class AWTMouseWheelEvent extends AWTMouseEvent implements MouseWheelEvent {
 	public final java.awt.event.MouseWheelEvent wev;
-	
-	public AWTMouseWheelEvent(java.awt.event.MouseWheelEvent awt) {
-	    super(awt);
+
+	public AWTMouseWheelEvent(java.awt.event.MouseWheelEvent awt, float scale) {
+	    super(awt, scale);
 	    this.wev = awt;
 	}
 
@@ -442,6 +443,8 @@ public abstract class AWTToolkit implements Toolkit {
 	}
 
 	protected abstract Component panel();
+
+	protected float mscale() {return(1);}
 
 	public AWTToolkit toolkit() {
 	    return(AWTToolkit.this);
@@ -619,7 +622,7 @@ public abstract class AWTToolkit implements Toolkit {
 		    events.clear();
 		}
 		if(mousemv != null) {
-		    callback(new AWTMouseMoveEvent(mousemv));
+		    callback(new AWTMouseMoveEvent(mousemv, mscale()));
 		}
 		for(int i = 0; i < batch.size(); i++) {
 		    InputEvent ev = batch.get(i);
@@ -627,11 +630,11 @@ public abstract class AWTToolkit implements Toolkit {
 		    if(ev instanceof java.awt.event.MouseEvent) {
 			java.awt.event.MouseEvent me = (java.awt.event.MouseEvent)ev;
 			if(ev.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED) {
-			    callback(new AWTMouseDownEvent(me));
+			    callback(new AWTMouseDownEvent(me, mscale()));
 			} else if(ev.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED) {
-			    callback(new AWTMouseUpEvent(me));
+			    callback(new AWTMouseUpEvent(me, mscale()));
 			} else if(ev instanceof java.awt.event.MouseWheelEvent) {
-			    callback(new AWTMouseWheelEvent((java.awt.event.MouseWheelEvent)me));
+			    callback(new AWTMouseWheelEvent((java.awt.event.MouseWheelEvent)me, mscale()));
 			}
 		    } else if(ev instanceof java.awt.event.KeyEvent) {
 			java.awt.event.KeyEvent ke = (java.awt.event.KeyEvent)ev;
