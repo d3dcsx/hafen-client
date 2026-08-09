@@ -7,6 +7,7 @@
   <target name="build-env">
     <mkdir dir="build" />
     <mkdir dir="build/classes" />
+    <mkdir dir="lib/ext" />
     <available property="has-res-jar" file="bin/builtin-res.jar" />
     <available property="unpacked-lib" file="build/classes-lib" />
     <condition property="has-panama">
@@ -65,10 +66,21 @@
     <available property="extlib/has-lwjgl-base" file="lib/ext/lwjgl/has-lwjgl-base" />
     <available property="extlib/has-lwjgl-gl" file="lib/ext/lwjgl/has-lwjgl-gl" />
     <available property="extlib/has-steamworks" file="lib/ext/steamworks/has-steamworks" />
+    <available property="extlib/has-official-res-fallback" file="lib/ext/official-client-res.jar" />
+  </target>
+
+  <!-- resources/LayerUtil.jar is a vendored tool frozen since 2023-11-22 and fails to
+       compile any locally-authored resource with 2+ image layers (radar/mine-hole and a
+       handful of siblings added 2021-06-16), apparently due to an ImageIO behavior
+       difference on newer JDKs. The official ender client at enderwiggin.github.io ships
+       these same resources compiled correctly, so the `resources` target patches those
+       specific ones in from there instead of leaving them silently missing. -->
+  <target name="extlib/official-res-fallback" depends="extlib-env" unless="extlib/has-official-res-fallback">
+    <get src="https://enderwiggin.github.io/hafen/client-res.jar" dest="lib/ext/official-client-res.jar" usetimestamp="true" />
   </target>
 
   <target name="extlib/jogl" depends="extlib-env" unless="extlib/has-jogl">
-    <extlib name="jogl" path="lib/ext/jogl" url="${ext-lib-base}/jogl/current" />
+    <extlib name="jogl" path="lib/ext/jogl" url="${ext-lib-base}/jogl/2.6.0" />
   </target>
 
   <target name="extlib/lwjgl-base" depends="extlib-env" unless="extlib/has-lwjgl-base">
@@ -161,13 +173,25 @@
     </unjar>
   </target>
 
-  <target name="resources" depends="client-res-java">
+  <target name="resources" depends="client-res-java, extlib/official-res-fallback">
     <exec executable="java" failifexecutionfails="false">
       <arg line="-jar resources/LayerUtil.jar -re resources/src/local resources/compiled/res" />
     </exec>
     <exec executable="java" failifexecutionfails="false">
       <arg line="-jar resources/LayerUtil.jar -re resources/src/remote resources/compiled/res-preload" />
     </exec>
+    <unzip src="lib/ext/official-client-res.jar" dest="resources/compiled">
+      <patternset>
+        <include name="res/radar/amberwash.res" />
+        <include name="res/radar/cave-in.res" />
+        <include name="res/radar/cave-out.res" />
+        <include name="res/radar/flintwash.res" />
+        <include name="res/radar/mine-hole.res" />
+        <include name="res/radar/mine-ladder.res" />
+        <include name="res/radar/tarpit.res" />
+        <include name="res/gfx/hud/mark-abcd.res" />
+      </patternset>
+    </unzip>
     <jar destfile="build/client-res.jar" update="true">
       <fileset dir="resources/compiled" />
       <fileset dir="resources" includes="item_data/**"/>
