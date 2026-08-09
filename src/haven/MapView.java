@@ -685,7 +685,7 @@ public class MapView extends PView implements DTarget, Console.Directory {
 	setcanfocus(true);
 	disposables.add(CFG.DISPLAY_GOB_HITBOX.observe(this::updatePlobDrawable));
 	disposables.add(CFG.DISPLAY_GOB_HITBOX_TOP.observe(this::updatePlobDrawable));
-	disposables.add(CFG.SHOW_GOB_RADIUS.observe(this::updateSupportOverlay));
+	disposables.add(CFG.SHOW_MINE_SUPPORT_RADIUS.observe(this::updateSupportOverlay));
 	disposables.add(CFG.COLOR_MINE_SUPPORT_OVERLAY.observe(this::updateSupportOverlayColor));
 	disposables.add(CFG.COLOR_MINE_SUPPORT_SINGLE_OVERLAY.observe(this::updateSupportOverlayColor));
 	disposables.add(CFG.COLOR_MINE_SUPPORT_DAMAGED_OVERLAY.observe(this::updateSupportOverlayColor));
@@ -730,7 +730,7 @@ public class MapView extends PView implements DTarget, Console.Directory {
     }
     
     public void updateSupportOverlay() {
-	boolean show = CFG.SHOW_GOB_RADIUS.get() || ShowCover.show;
+	boolean show = CFG.SHOW_MINE_SUPPORT_RADIUS.get() || ShowCover.show;
 	if(show && !visol(Global.OL_TAG)) {
 	    enol(Global.OL_TAG);
 	} else if(!show && visol(Global.OL_TAG)) {

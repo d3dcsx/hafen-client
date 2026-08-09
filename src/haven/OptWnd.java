@@ -1168,9 +1168,6 @@ public class OptWnd extends WindowX {
 	}, x + tx + UI.scale(10), y + UI.scale(1));
 	
 	y += 35;
-	panel.add(new CFGBox("Show object radius", CFG.SHOW_GOB_RADIUS, "Shows radius of mine supports, beehives etc.", true), x, y);
-
-	y+=STEP;
 	y = addSlider(CFG.MINE_SUPPORT_DANGER_THRESHOLD, 0, 100, "Mine support danger threshold %d%% HP:", "Mine support with less than this HP threshold will be considered dangerous.", panel, x, y, STEP);
 	
 	y += STEP;

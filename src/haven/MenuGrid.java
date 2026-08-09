@@ -893,6 +893,8 @@ public class MenuGrid extends Widget implements KeyBinding.Bindable {
 	makeLocal("paginae/add/minesweeper", Minesweeper::paginaAction, CFG.SHOW_MINESWEEPER_OVERLAY::get);
 	makeLocal("paginae/add/toggles/flat_terrain", CFG.FLAT_TERRAIN);
 	makeLocal("paginae/add/toggles/flavor", CFG.DISPLAY_FLAVOR);
+	makeLocal("paginae/add/toggles/food_radius", CFG.SHOW_GOB_RADIUS);
+	makeLocal("paginae/add/toggles/mine_radius", CFG.SHOW_MINE_SUPPORT_RADIUS);
 	makeLocal("paginae/add/refill_drinks", Action.ACT_REFILL_DRINKS);
 	makeLocal("paginae/add/quest_help", Action.OPEN_QUEST_HELP);
 	makeLocal("paginae/add/inspect", Action.TOGGLE_INSPECT);
