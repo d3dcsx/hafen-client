@@ -7,8 +7,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class KinInfo {
-    private static final Map<Long, KinInfo> cache = new HashMap<>(); 
-    
+    private static final Map<Long, KinInfo> cache = new HashMap<>();
+    /* Buddy/village-mate status arrives from the server separately from (and
+     * sometimes slightly after) a gob's basic model data, so kin() briefly
+     * returns null for players who are actually buddied. Give that a short
+     * grace period before treating "unknown" as final, so e.g. a Purple ally
+     * doesn't trigger the foe warning during the gap. */
+    private static final Map<Long, Double> unresolvedSince = new HashMap<>();
+    private static final double KIN_GRACE_S = 1.5;
+
     public static final String VILLAGE_MATE_NAME = "haven.res.ui.obj.buddy_v.Vilmate";
     
     private static Class<? extends GAttrib> VILLAGER;
@@ -58,17 +65,31 @@ public class KinInfo {
 	}
 	if(buddy != null || villager != null) {
 	    KinInfo info = from(gob, buddy, villager);
-	    cache.put(gob.id, info);
+	    if(info != null) {
+		cache.put(gob.id, info);
+	    }
 	    return info;
 	}
 	return null;
     }
-    
+
     public static KinInfo cached(long gobId) {
 	return cache.get(gobId);
     }
-    
+
     private static KinInfo from(Gob gob, Buddy buddy, GAttrib villager) {
+	if(buddy != null) {
+	    /* The buddy list widget (gui.buddies) is populated once GameUI
+	     * finishes its own setup, which can be slightly later than when
+	     * nearby players' Buddy attributes first arrive (e.g. right after
+	     * login). Rather than defaulting to White/ungrouped below and
+	     * having that misread as "confirmed unknown", report unresolved
+	     * so isFoe()'s grace period applies instead. */
+	    GameUI gui = gob.context(GameUI.class);
+	    if(gui == null || gui.buddies == null) {
+		return null;
+	    }
+	}
 	int id = buddy != null ? buddy.id : -1;
 	return new KinInfo(gob, id, villager != null);
     }
@@ -76,10 +97,17 @@ public class KinInfo {
     public static boolean isFoe(Gob gob) {
 	KinInfo ki = gob.kin();
 	if(ki != null) {
+	    unresolvedSince.remove(gob.id);
 	    //mark as foe if in RED(2) group or WHITE(0) and not villager
 	    return ki.group == 2 || ki.group == 0 && !ki.isVillager;
 	}
-	return true;
+	double now = Utils.rtime();
+	Double since = unresolvedSince.get(gob.id);
+	if(since == null) {
+	    unresolvedSince.put(gob.id, now);
+	    return false;
+	}
+	return (now - since) >= KIN_GRACE_S;
     }
     
     public static boolean isKinInfo(Class<? extends GAttrib> cls) {
