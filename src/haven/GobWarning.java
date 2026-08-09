@@ -3,6 +3,9 @@ package haven;
 import haven.render.RenderTree;
 
 import java.awt.*;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -10,15 +13,39 @@ import static haven.GobWarning.WarnMethod.*;
 import static haven.GobWarning.WarnTarget.*;
 
 public class GobWarning extends GAttrib implements RenderTree.Node {
+    /* Bundled alongside font.ttf/icon.png (see build.xml); distinct from the
+     * generic sfx/error beep shared by every other warning category, so an
+     * unknown player stands out from animals/gems/midges. */
+    private static final Audio.Clip playerSfx = loadClip("alert.wav");
+
+    private static Audio.Clip loadClip(String name) {
+	byte[] wav;
+	try(InputStream in = GobWarning.class.getResourceAsStream(name)) {
+	    wav = (in == null) ? null : Utils.readall(in);
+	} catch(IOException e) {
+	    wav = null;
+	}
+	if(wav == null)
+	    return(UI.ErrorMessage.sfx);
+	final byte[] fwav = wav;
+	return(() -> {
+		try {
+		    return(Audio.PCMClip.fromwav(new ByteArrayInputStream(fwav)));
+		} catch(IOException e) {
+		    throw(new RuntimeException(e));
+		}
+	    });
+    }
+
     private final ColoredRadius radius;
     private final WarnTarget tgt;
-    
+
     public GobWarning(Gob gob) {
 	super(gob);
 	tgt = categorize(gob);
 	if(tgt != null) {
 	    if(WarnCFG.get(tgt, message)) {
-		gob.glob.sess.ui.message(String.format("%s spotted!", tgt.message), tgt.mcol, UI.ErrorMessage.sfx);
+		gob.glob.sess.ui.message(String.format("%s spotted!", tgt.message), tgt.mcol, (tgt == player) ? playerSfx : UI.ErrorMessage.sfx);
 	    }
 	    radius = new ColoredRadius(gob, tgt.radius, tgt.scol, tgt.ecol);
 	} else {
