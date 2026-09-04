@@ -9,28 +9,24 @@ import java.util.Map;
 public class KinInfo {
     private static final Map<Long, KinInfo> cache = new HashMap<>();
     /* Buddy/village-mate status arrives from the server separately from (and
-     * sometimes slightly after) a gob's basic model data, so kin() briefly
-     * returns null for players who are actually buddied. Give that a short
-     * grace period before treating "unknown" as final, so e.g. a Purple ally
-     * doesn't trigger the foe warning during the gap. */
-    private static final Map<Long, Double> unresolvedSince = new HashMap<>();
+     * sometimes slightly after) a gob's basic model data, and the buddy list
+     * widget itself is only populated once GameUI has finished its own setup.
+     * Either gap makes an ally look like a complete stranger for a moment, so
+     * hold off on the foe verdict for a bit rather than guessing. */
     private static final double KIN_GRACE_S = 1.5;
 
     public static final String VILLAGE_MATE_NAME = "haven.res.ui.obj.buddy_v.Vilmate";
-    
+
     private static Class<? extends GAttrib> VILLAGER;
-    
+
     public final int group;
     public final String name;
     public final Tex rname;
     public final boolean isVillager;
-    
-    private KinInfo(Gob gob, int id, boolean isVillager) {
+
+    private KinInfo(BuddyWnd.Buddy b, boolean isVillager) {
 	this.isVillager = isVillager;
-	GameUI gui = gob.context(GameUI.class);
-	BuddyWnd.Buddy b;
-	
-	if(gui != null && gui.buddies != null && (b = gui.buddies.find(id)) != null) {
+	if(b != null) {
 	    this.group = b.group;
 	    this.name = b.name;
 	    this.rname = b.rname().tex();
@@ -40,11 +36,48 @@ public class KinInfo {
 	    this.rname = null;
 	}
     }
-    
+
+    /**How a player gob relates to us. Never jumps straight to FOE: while the
+     * answer is still UNKNOWN the caller is expected to ask again on a later
+     * frame, which is what {@link Gob} keeps the tags dirty for.*/
+    public enum Kin {
+	FRIEND, FOE, UNKNOWN
+    }
+
     public static KinInfo from(Gob gob, Map<Class<? extends GAttrib>, GAttrib> attrs) {
+	return resolve(gob, attrs).info;
+    }
+
+    public static KinInfo cached(long gobId) {
+	return cache.get(gobId);
+    }
+
+    public static Kin classify(Gob gob, Map<Class<? extends GAttrib>, GAttrib> attrs) {
+	Resolution res = resolve(gob, attrs);
+	if(res.info != null) {
+	    gob.kinUnresolvedSince = 0;
+	    //foe if in RED(2) group, or in WHITE(0) - the ungrouped default - and not a village mate
+	    return (res.info.group == 2 || (res.info.group == 0 && !res.info.isVillager)) ? Kin.FOE : Kin.FRIEND;
+	}
+
+	double now = Utils.rtime();
+	if(gob.kinUnresolvedSince == 0) {
+	    gob.kinUnresolvedSince = now;
+	    return Kin.UNKNOWN;
+	}
+	if(now - gob.kinUnresolvedSince < KIN_GRACE_S) {
+	    return Kin.UNKNOWN;
+	}
+	/* Out of grace. Someone the server never labelled as kin at all is a
+	 * stranger; someone it did label but whose buddy entry we still cannot
+	 * look up is at least kin to us, so don't cry foe over them. */
+	return res.hasKinAttr ? Kin.FRIEND : Kin.FOE;
+    }
+
+    private static Resolution resolve(Gob gob, Map<Class<? extends GAttrib>, GAttrib> attrs) {
 	Buddy buddy = null;
 	GAttrib villager = null;
-	if(VILLAGER == null) {
+	if(VILLAGER == null && attrs != null) {
 	    for (Map.Entry<Class<? extends GAttrib>, GAttrib> entry : attrs.entrySet()) {
 		Class<? extends GAttrib> key = entry.getKey();
 		GAttrib value = entry.getValue();
@@ -63,55 +96,47 @@ public class KinInfo {
 	if(villager == null && VILLAGER != null) {
 	    villager = gob.getattr(VILLAGER);
 	}
-	if(buddy != null || villager != null) {
-	    KinInfo info = from(gob, buddy, villager);
-	    if(info != null) {
-		cache.put(gob.id, info);
-	    }
-	    return info;
+	if(buddy == null && villager == null) {
+	    return Resolution.STRANGER;
 	}
-	return null;
-    }
 
-    public static KinInfo cached(long gobId) {
-	return cache.get(gobId);
-    }
-
-    private static KinInfo from(Gob gob, Buddy buddy, GAttrib villager) {
+	BuddyWnd.Buddy b = null;
 	if(buddy != null) {
-	    /* The buddy list widget (gui.buddies) is populated once GameUI
-	     * finishes its own setup, which can be slightly later than when
-	     * nearby players' Buddy attributes first arrive (e.g. right after
-	     * login). Rather than defaulting to White/ungrouped below and
-	     * having that misread as "confirmed unknown", report unresolved
-	     * so isFoe()'s grace period applies instead. */
 	    GameUI gui = gob.context(GameUI.class);
 	    if(gui == null || gui.buddies == null) {
-		return null;
+		return Resolution.PENDING;
+	    }
+	    b = gui.buddies.find(buddy.id);
+	    if(b == null) {
+		/* Server says this one is kin but the list hasn't caught up.
+		 * Defaulting to White/ungrouped here is what used to get read
+		 * as "confirmed stranger" and fire a false warning. */
+		return Resolution.PENDING;
 	    }
 	}
-	int id = buddy != null ? buddy.id : -1;
-	return new KinInfo(gob, id, villager != null);
+
+	KinInfo info = new KinInfo(b, villager != null);
+	cache.put(gob.id, info);
+	return new Resolution(info, true);
     }
-    
-    public static boolean isFoe(Gob gob) {
-	KinInfo ki = gob.kin();
-	if(ki != null) {
-	    unresolvedSince.remove(gob.id);
-	    //mark as foe if in RED(2) group or WHITE(0) and not villager
-	    return ki.group == 2 || ki.group == 0 && !ki.isVillager;
-	}
-	double now = Utils.rtime();
-	Double since = unresolvedSince.get(gob.id);
-	if(since == null) {
-	    unresolvedSince.put(gob.id, now);
-	    return false;
-	}
-	return (now - since) >= KIN_GRACE_S;
-    }
-    
+
     public static boolean isKinInfo(Class<? extends GAttrib> cls) {
 	if(Buddy.class == cls) {return true;}
 	return VILLAGE_MATE_NAME.equals(cls.getName());
+    }
+
+    private static class Resolution {
+	/**Nothing marks this gob as kin at all.*/
+	static final Resolution STRANGER = new Resolution(null, false);
+	/**Marked as kin, but we can't tell which group yet.*/
+	static final Resolution PENDING = new Resolution(null, true);
+
+	final KinInfo info;
+	final boolean hasKinAttr;
+
+	Resolution(KinInfo info, boolean hasKinAttr) {
+	    this.info = info;
+	    this.hasKinAttr = hasKinAttr;
+	}
     }
 }

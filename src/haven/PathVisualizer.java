@@ -1,7 +1,6 @@
 package haven;
 
 import haven.render.*;
-import me.ender.gob.KinInfo;
 
 import java.awt.*;
 import java.util.List;
@@ -88,7 +87,7 @@ public class PathVisualizer implements RenderTree.Node {
 	if(gob.is(GobTag.ME) || gob.drivenByPlayer) {
 	    return PathCategory.ME;
 	} else if(gob.is(GobTag.PLAYER)) {
-	    return KinInfo.isFoe(gob) ? PathCategory.FOE : PathCategory.FRIEND;
+	    return gob.is(GobTag.FOE) ? PathCategory.FOE : PathCategory.FRIEND;
 	} else if(gob.is(GobTag.AGGRESSIVE)) {
 	    return PathCategory.AGGRESSIVE_ANIMAL;
 	} else {

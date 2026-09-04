@@ -40,17 +40,19 @@ public class GobWarning extends GAttrib implements RenderTree.Node {
     private final ColoredRadius radius;
     private final WarnTarget tgt;
 
-    public GobWarning(Gob gob) {
+    public GobWarning(Gob gob, WarnTarget tgt) {
 	super(gob);
-	tgt = categorize(gob);
-	if(tgt != null) {
-	    if(WarnCFG.get(tgt, message)) {
-		gob.glob.sess.ui.message(String.format("%s spotted!", tgt.message), tgt.mcol, (tgt == player) ? playerSfx : UI.ErrorMessage.sfx);
-	    }
-	    radius = new ColoredRadius(gob, tgt.radius, tgt.scol, tgt.ecol);
-	} else {
-	    radius = null;
-	}
+	this.tgt = tgt;
+	radius = new ColoredRadius(gob, tgt.radius, tgt.scol, tgt.ecol);
+    }
+
+    /**Announces a spotted target. Gob calls this once per target it settles
+     * on, so it must not be folded back into the constructor.*/
+    static void announce(Gob gob, WarnTarget tgt) {
+	if(!WarnCFG.get(tgt, message)) {return;}
+	UI ui = gob.glob.sess.ui;
+	if(ui == null) {return;}
+	ui.message(String.format("%s spotted!", tgt.message), tgt.mcol, (tgt == player) ? playerSfx : UI.ErrorMessage.sfx);
     }
     
     @Override
@@ -59,12 +61,10 @@ public class GobWarning extends GAttrib implements RenderTree.Node {
 	if(radius != null && WarnCFG.get(tgt, highlight)) {slot.add(radius);}
     }
     
-    public static boolean needsWarning(Gob gob) {
-	return categorize(gob) != null;
-    }
-    
-    private static WarnTarget categorize(Gob gob) {
-	if(gob.is(GobTag.FOE) && !gob.anyOf(GobTag.DEAD, GobTag.KO)) {
+    static WarnTarget categorize(Gob gob) {
+	/* Party members and our own body are tagged FOE whenever they are not
+	 * on the buddy list, which is a warning nobody wants. */
+	if(gob.is(GobTag.FOE) && !gob.anyOf(GobTag.DEAD, GobTag.KO, GobTag.ME, GobTag.PARTY)) {
 	    return player;
 	} else if(gob.is(GobTag.AGGRESSIVE) && !gob.anyOf(GobTag.DEAD, GobTag.KO)) {
 	    return animal;

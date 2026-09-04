@@ -66,6 +66,11 @@ public class Gob implements RenderTree.Node, Sprite.Owner, Skeleton.ModOwner, Eq
     private Boolean isMe = null;
     public final GeneralGobInfo info;
     private GobWarning warning = null;
+    private GobWarning.WarnTarget warned = null;
+    /**When this gob was first seen without resolvable kin info, or 0 once it
+     * resolved. {@link KinInfo} uses it to hold off the foe verdict for a
+     * moment after a player shows up.*/
+    public double kinUnresolvedSince = 0;
     private StatusUpdates status = new StatusUpdates();
     private final CustomColor customColor = new CustomColor();
     private final GobCustomScale customScale = new GobCustomScale();
@@ -1450,12 +1455,24 @@ public class Gob implements RenderTree.Node, Sprite.Owner, Skeleton.ModOwner, Eq
     }
     
     private void updateWarnings() {
-	if(!GobWarning.needsWarning(this)) {
-	    warning = null;
-	    delattr(GobWarning.class);
-	} else if(warning == null) {
-	    warning = new GobWarning(this);
+	GobWarning.WarnTarget tgt = GobWarning.categorize(this);
+	if(tgt == null) {
+	    if(warning != null) {
+		warning = null;
+		delattr(GobWarning.class);
+	    }
+	    return;
+	}
+	if(warning == null) {
+	    warning = new GobWarning(this, tgt);
 	    setattr(warning);
+	}
+	/* Announce a given gob only once. Its category can come and go - a foe
+	 * gets knocked out and back up, say - and repeating the alert every
+	 * time is just noise. */
+	if(warned != tgt) {
+	    warned = tgt;
+	    GobWarning.announce(this, tgt);
 	}
     }
     
@@ -1605,6 +1622,14 @@ public class Gob implements RenderTree.Node, Sprite.Owner, Skeleton.ModOwner, Eq
 	if(status.updated(StatusType.map_marker, StatusType.id)) {
 	    markGob();
 	}
+
+	/* A player whose kin status hasn't resolved yet is neither friend nor
+	 * foe. Nothing else is guaranteed to poke this gob again - a stranger
+	 * standing still never changes pose or overlays - so keep the tags
+	 * dirty until it settles, or the warning simply never fires. */
+	if(is(GobTag.PLAYER) && !anyOf(GobTag.ME, GobTag.FRIEND, GobTag.FOE)) {
+	    kinUpdated();
+	}
     }
     
     private void updateColor() {
@@ -1704,6 +1729,12 @@ public class Gob implements RenderTree.Node, Sprite.Owner, Skeleton.ModOwner, Eq
     public KinInfo kin() {
 	synchronized (attr) {
 	    return KinInfo.from(this, attr);
+	}
+    }
+
+    public KinInfo.Kin kinship() {
+	synchronized (attr) {
+	    return KinInfo.classify(this, attr);
 	}
     }
     

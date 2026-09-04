@@ -224,7 +224,14 @@ public enum GobTag {
                     if(me) {
                         tags.add(ME);
                     } else {
-			tags.add(KinInfo.isFoe(gob) ? FOE : FRIEND);
+			/* Tag neither while the kin status is still resolving -
+			 * Gob keeps the tags dirty until it settles. */
+			KinInfo.Kin kin = gob.kinship();
+			if(kin == KinInfo.Kin.FOE) {
+			    tags.add(FOE);
+			} else if(kin == KinInfo.Kin.FRIEND) {
+			    tags.add(FRIEND);
+			}
                     }
                 }
             } else if(name.startsWith("gfx/kritter/") || ofType(name, LIKE_CRITTER)) {
