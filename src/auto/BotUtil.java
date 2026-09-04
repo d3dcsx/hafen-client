@@ -36,6 +36,15 @@ public class BotUtil {
 	if(!result) {b.cancel();}
     };
     
+    static boolean await(long timeout, java.util.function.BooleanSupplier done) {
+	long deadline = System.currentTimeMillis() + timeout;
+	while (System.currentTimeMillis() < deadline) {
+	    if(done.getAsBoolean()) {return true;}
+	    pause(30);
+	}
+	return done.getAsBoolean();
+    }
+
     /**Waits until the cursor is, or isn't, holding something. {@link
      * #waitHeldChanged} returns true when it simply times out, so on its own it
      * can't tell a take that failed from one that was slow.*/

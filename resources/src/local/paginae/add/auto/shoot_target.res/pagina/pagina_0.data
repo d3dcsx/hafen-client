@@ -1,0 +1,3 @@
+#PAGINA LAYER
+#String text
+Fires the Shoot! action at the opponent you are already fighting, or at whatever the pointer is over. Equips a bow, sling or throwing weapon out of your belt first if you are not holding one, then triggers Shoot! and clicks the target for you, so a single press gets the shot off instead of leaving you standing there aiming.

@@ -9,10 +9,17 @@ import static haven.Equipory.SLOTS.*;
 
 public class Equip {
     public static final Item BOW = new Equip.Item("Bow", "/huntersbow", "/rangersbow");
+    public static final Item SLING = new Equip.Item("Sling", "/sling");
+    public static final Item THROWN = new Equip.Item("Throwing weapon", "/tinkersthrowingaxe");
     public static final Item SWORD = new Equip.Item("Sword", "/bronzesword", "/fyrdsword", "/hirdsword");
     public static final Item SHIELD = new Equip.Item("Shield", "/roundshield");
     public static final Item SPEAR = new Equip.Item("Spear", "/boarspear");
     public static final Item TSACK = new Equip.Item("Traveller's Sack", "/travellerssack");
+
+    /**Everything you can attack something at a distance with, best first. Add
+     * to this - and to the Item types above - to teach the shoot action about
+     * a weapon it doesn't know yet.*/
+    public static final Item[] RANGED = {BOW, SLING, THROWN};
 
     //These items can't be placed into a belt
     private static final String[] FORBIDDEN = {
@@ -31,60 +38,121 @@ public class Equip {
 	}
     }
 
+    public static boolean isEquipped(GameUI gui, Item target) {
+	Equipory equipory = gui.equipory;
+	if(equipory == null) {return false;}
+	for (SLOTS slot : new SLOTS[]{HAND_LEFT, HAND_RIGHT}) {
+	    WItem w = equipory.slot(slot);
+	    if(w != null && GobTag.ofType(w.item.resname(), target.types)) {return true;}
+	}
+	return false;
+    }
+
+    /**The ranged weapon already in hand, or null. Either hand counts, so a
+     * throwing axe held on the right doesn't get swapped out for a bow.*/
+    public static Item rangedInHand(GameUI gui) {
+	for (Item item : RANGED) {
+	    if(isEquipped(gui, item)) {return item;}
+	}
+	return null;
+    }
+
+    /**The ranged weapon in hand, or failing that the first one we could equip
+     * out of the belt. Null when there is nothing to shoot with.*/
+    public static Item ranged(GameUI gui) {
+	Item held = rangedInHand(gui);
+	return held != null ? held : rangedInBelt(gui);
+    }
+
+    private static Item rangedInBelt(GameUI gui) {
+	for (Item item : RANGED) {
+	    if(InvHelper.findFirstContained(InvHelper.ofType(item.types), InvHelper.BELT_CONTAINED(gui)).isPresent()) {
+		return item;
+	    }
+	}
+	return null;
+    }
+
+    /**Makes sure something to shoot with is in hand, equipping it off the belt
+     * if it isn't. Runs inline so it can be a step inside a bigger bot.*/
+    public static boolean readyRanged(GameUI gui, Bot bot) {
+	if(rangedInHand(gui) != null) {return true;}
+	Item available = rangedInBelt(gui);
+	if(available == null) {
+	    bot.cancel("No bow, sling or throwing weapon in your hands or belt");
+	    return false;
+	}
+	if(!equip(gui, available, bot)) {return false;}
+	//the swap takes a few round trips - make sure it actually landed
+	if(!BotUtil.await(EQUIP_WAIT, () -> rangedInHand(gui) != null)) {
+	    bot.cancel("Could not get the " + available.name + " into your hands");
+	    return false;
+	}
+	return true;
+    }
+
+    private static final long EQUIP_WAIT = 3000;
+
     public static void twoHanded(GameUI gui, Item target) {
-	Bot bot = Bot.execute((t, b) -> {
-	    Equipory equipory = gui.equipory;
+	Bot.execute((t, b) -> equip(gui, target, b)).start(gui.ui, true);
+    }
 
-	    WItem leftHand = equipory.slot(HAND_LEFT);
-	    String leftName = leftHand != null ? leftHand.item.resname() : null;
+    /**Takes an item out of the belt and into the hands. Runs inline so it can
+     * be one step of a bigger bot; reports its own failures through the bot and
+     * returns whether the item ended up in hand.*/
+    static boolean equip(GameUI gui, Item target, Bot bot) {
+	Equipory equipory = gui.equipory;
+	if(equipory == null) {
+	    bot.cancel();
+	    return false;
+	}
 
-	    if(GobTag.ofType(leftName, target.types)) {
-		b.cancel();
-		return;
+	WItem leftHand = equipory.slot(HAND_LEFT);
+	String leftName = leftHand != null ? leftHand.item.resname() : null;
+
+	if(GobTag.ofType(leftName, target.types)) {return true;} //already in hand
+
+	if(checkForbidden(gui, leftName, HAND_LEFT)) {
+	    bot.cancel();
+	    return false;
+	}
+
+	WItem rightHand = equipory.slot(HAND_RIGHT);
+	String rightName = rightHand != null ? rightHand.item.resname() : null;
+
+	if(checkForbidden(gui, rightName, HAND_RIGHT)) {
+	    bot.cancel();
+	    return false;
+	}
+
+	Optional<InvHelper.ContainedItem> opt = InvHelper.findFirstContained(InvHelper.ofType(target.types), InvHelper.BELT_CONTAINED(gui));
+	if(!opt.isPresent()) {
+	    bot.cancel(target.name + " not found in belt.");
+	    return false;
+	}
+
+	InvHelper.ContainedItem item = opt.get();
+
+	if(leftHand != null && rightHand != null && leftHand.item != rightHand.item) {
+	    if(!hasEmptySlot(equipory.slot(BELT))) {
+		bot.cancel("You need an empty slot in your belt to swap to a " + target.name + ".");
+		return false;
 	    }
-
-	    if(checkForbidden(gui, leftName, HAND_LEFT)) {
-		b.cancel();
-		return;
-	    }
-
-	    WItem rightHand = equipory.slot(HAND_RIGHT);
-	    String rightName = rightHand != null ? rightHand.item.resname() : null;
-
-	    if(checkForbidden(gui, rightName, HAND_RIGHT)) {
-		b.cancel();
-		return;
-	    }
-
-	    Optional<InvHelper.ContainedItem> opt = InvHelper.findFirstContained(InvHelper.ofType(target.types), InvHelper.BELT_CONTAINED(gui));
-	    if(!opt.isPresent()) {
-		b.cancel(target.name + " not found in belt.");
-		return;
-	    }
-
-	    InvHelper.ContainedItem item = opt.get();
-
-	    if(leftHand != null && rightHand != null && leftHand.item != rightHand.item) {
-		if(!hasEmptySlot(equipory.slot(BELT))) {
-		    b.cancel("You need an empty slot in your belt to swap to a " + target.name + ".");
-		    return;
-		}
-		leftHand.take();
-		BotUtil.waitHeldChanged(gui);
-		item.putBack();
-		BotUtil.waitHeldChanged(gui);
-	    }
-
-	    item.take();
-	    equipory.sendDrop(HAND_LEFT);
+	    leftHand.take();
 	    BotUtil.waitHeldChanged(gui);
+	    item.putBack();
+	    BotUtil.waitHeldChanged(gui);
+	}
 
-	    if(leftHand != null || rightHand != null) {
-		item.putBack();
-		BotUtil.waitHeldChanged(gui);
-	    }
-	});
-	bot.start(gui.ui, true);
+	item.take();
+	equipory.sendDrop(HAND_LEFT);
+	BotUtil.waitHeldChanged(gui);
+
+	if(leftHand != null || rightHand != null) {
+	    item.putBack();
+	    BotUtil.waitHeldChanged(gui);
+	}
+	return true;
     }
 
     public static void twoItems(GameUI gui, Item first, Item second) {

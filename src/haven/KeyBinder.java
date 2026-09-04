@@ -105,6 +105,7 @@ public class KeyBinder {
 	add(AGGRO_ONE_PVE);
 	add(AGGRO_ONE_PVP);
 	add(AGGRO_ALL);
+	add(SHOOT_TARGET);
 	
 	add(EQUIP_BOW);
 	add(EQUIP_SPEAR);

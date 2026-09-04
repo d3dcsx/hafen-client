@@ -6,6 +6,7 @@ import me.ender.ClientUtils;
 import me.ender.ItemHelpers;
 
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -384,6 +385,107 @@ public class Actions {
 		gui.map.wdgmsg("itemact", Coord.z, tile.floor(OCache.posres), 0);
 	    }
 	}
+    }
+
+    /**Fires a ranged weapon at the target we are already fighting, or failing
+     * that at whatever is nearest the cursor. "Attack!" only aggroes; the shot
+     * is its own Shoot! action, which the server grants while a ranged weapon
+     * is in hand. Equipping, triggering it and clicking the target are all done
+     * in one press.*/
+    public static void shootAtTarget(GameUI gui) {
+	if(Equip.ranged(gui) == null) {
+	    gui.error("No bow, sling or throwing weapon in your hands or belt");
+	    return;
+	}
+
+	Gob current = currentOpponent(gui);
+	if(current != null) {
+	    shoot(gui, current);
+	    return;
+	}
+
+	/* Nothing selected, so pick something. The hit test cancels its future
+	 * outright when the pointer is not over the map - which is always the
+	 * case when this runs from a click on its own button rather than from a
+	 * hotkey - so handle() rather than thenAccept(), or it silently does
+	 * nothing at all. */
+	PositionHelper.mapPosOfMouse(gui).handle((mc, ex) -> {
+	    List<ITarget> targets = (mc != null)
+		? getNearestToPoint(gui, 1, mc, CURSOR_RANGE, SHOOTABLE, GobHelper::isNotFriendlySteed)
+		/* Pointer is off the map. Re-engage someone we are already
+		 * fighting, but don't go picking a fight on our own. */
+		: getNearest(gui, 1, ENGAGED_RANGE, gobIs(GobTag.IN_COMBAT), GobHelper::isNotFriendlySteed);
+	    if(targets.isEmpty()) {
+		gui.error(mc != null
+		    ? "No target to shoot at"
+		    : "No target to shoot at - point at one, or bind this to a key");
+		return null;
+	    }
+	    Gob gob = Targets.gob(targets.get(0));
+	    if(gob != null) {shoot(gui, gob);}
+	    return null;
+	});
+    }
+
+    private static final Predicate<Gob> SHOOTABLE = gobIsAny(GobTag.AGGRO_TARGET, GobTag.IN_COMBAT);
+    private static final double CURSOR_RANGE = 33;
+    private static final double ENGAGED_RANGE = 165;
+
+    /**Granted as a menu action while a ranged weapon is in hand - not a combat
+     * deck move, so it is used like "Attack!": trigger it, then click who to
+     * hit.*/
+    private static final String SHOOT_ACTION = "paginae/atk/ashoot";
+    private static final long DRAW_WAIT = 120;
+    private static final long GRANT_WAIT = 2000;
+    private static final long CLICK_WAIT = 65;
+
+    private static void shoot(GameUI gui, Gob target) {
+	/* One bot start to finish: equipping is a bot of its own in Equip's
+	 * actions, and starting a second one here would cancel the first. */
+	Bot.execute((t, bot) -> {
+	    boolean drawn = Equip.rangedInHand(gui) != null;
+	    if(!Equip.readyRanged(gui, bot)) {return;}
+	    if(!drawn) {
+		//the server only grants Shoot! once the weapon is really in hand
+		BotUtil.pause(DRAW_WAIT);
+		bot.checkCancelled();
+	    }
+
+	    //the grant follows the equip, so give it a moment to turn up
+	    await(bot, GRANT_WAIT, () -> gui.menu.findPagina(SHOOT_ACTION) != null);
+	    MenuGrid.Pagina shoot = gui.menu.findPagina(SHOOT_ACTION);
+	    if(shoot == null) {
+		bot.cancel("No Shoot! action - is a bow, sling or throwing weapon really in your hands?");
+		return;
+	    }
+
+	    shoot.button().use();
+	    target.click(1, 0);
+	    BotUtil.pause(CLICK_WAIT);
+	    //drop out of the targeting cursor the shoot action leaves us in
+	    BotUtil.rclick(gui);
+	    gui.pathQueue.clear();
+	}).start(gui.ui, true);
+    }
+
+    private static boolean await(Bot bot, long timeout, BooleanSupplier done) throws InterruptedException {
+	long deadline = System.currentTimeMillis() + timeout;
+	while (System.currentTimeMillis() < deadline) {
+	    if(done.getAsBoolean()) {return true;}
+	    BotUtil.pause(50);
+	    bot.checkCancelled();
+	}
+	return done.getAsBoolean();
+    }
+
+    private static Gob currentOpponent(GameUI gui) {
+	Fightview fv = gui.fv;
+	if(fv == null) {return null;}
+	Fightview.Relation cur = fv.current;
+	if(cur == null) {return null;}
+	Gob gob = gui.ui.sess.glob.oc.getgob(cur.gobid);
+	if(gob == null || gob.anyOf(GobTag.DEAD, GobTag.KO)) {return null;}
+	return gob;
     }
 
     public static void selectFlower(GameUI gui, long gobid, String option) {
