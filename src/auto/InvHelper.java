@@ -279,6 +279,15 @@ public class InvHelper {
 	};
     }
 
+    /**What is inside the equipped pouches, as opposed to the pouches themselves.*/
+    public static Supplier<List<WItem>> POUCH_CONTENTS(GameUI gui) {
+	return () -> POUCHES(gui).get().stream()
+	    .map(w -> w.item.contents)
+	    .filter(Objects::nonNull)
+	    .flatMap(inv -> items(inv).stream())
+	    .collect(Collectors.toList());
+    }
+
     static Supplier<List<ContainedItem>> POUCHES_CONTAINED(GameUI gui) {
 	return () -> {
 	    List<ContainedItem> items = new LinkedList<>();

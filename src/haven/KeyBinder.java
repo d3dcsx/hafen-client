@@ -84,6 +84,7 @@ public class KeyBinder {
 	add(ACT_FILL_WATER);
 	add(KeyEvent.VK_W, ALT,   BOT_OPEN_GATE);
 	add(KeyEvent.VK_Q, CTRL,  BOT_MOUNT_HORSE);
+	add(BOT_FEED_CLOVER);
 	add(KeyEvent.VK_C, ALT,   OPEN_QUICK_CRAFT);
 	add(KeyEvent.VK_B, ALT,   OPEN_QUICK_BUILD);
 	add(KeyEvent.VK_A, ALT,   OPEN_QUICK_ACTION);

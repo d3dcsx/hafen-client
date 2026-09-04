@@ -488,6 +488,97 @@ public class Actions {
 	return gob;
     }
 
+    /**Plain clover first - a four-leaf one is worth far too much to feed to an
+     * animal while an ordinary one is sitting two slots over.*/
+    private static final String[][] CLOVERS = {{"/herbs/clover"}, {"/herbs/fourleafclover"}};
+
+    /**Animals that will take a clover, matched the way the rest of GobTag does
+     * it - on a folder or name fragment. Resource ids are not one shape: some
+     * animals report bare ("gfx/kritter/horse/mare"), composited ones report
+     * "base[variant]", and shearable ones swap to a "-fleece" model. Anything
+     * stricter than a fragment match breaks on one of those. Wild only where a
+     * domestic counterpart exists that a clover does nothing for.*/
+    private static final String[] CLOVER_EATERS = {
+	"gfx/kritter/horse/",
+	"gfx/kritter/cattle/aurochs",
+	"gfx/kritter/sheep/mouflon",
+	"gfx/kritter/goat/wildgoat",
+	"gfx/kritter/reindeer/",
+    };
+    /**Corpses, skeletons, hides and butchering objects sit in the same folders
+     * under the same names, and the tags don't tell them apart either.*/
+    private static final String[] NOT_ALIVE = {
+	"skeleton", "butcher", "hide", "-blood", "icon", "dormant", "meat",
+    };
+    private static final double FEED_RANGE = 33;
+
+    public static void feedClover(GameUI gui) {
+	if(gui.hand() != null || gui.cursor != null) {
+	    gui.error("You must have empty cursor to feed an animal!");
+	    return;
+	}
+
+	List<ITarget> animals = getNearest(gui, 1, FEED_RANGE,
+	    Actions::eatsClover, gob -> !gob.anyOf(GobTag.DEAD, GobTag.KO));
+	if(animals.isEmpty()) {
+	    gui.error("No animal to feed nearby" + nearbyKritters(gui));
+	    return;
+	}
+	if(!findClover(gui).isPresent()) {
+	    gui.error("No clovers found in the inventory");
+	    return;
+	}
+
+	Bot.process(animals).actions((target, bot) -> {
+	    Optional<WItem> clover = findClover(gui);
+	    if(!clover.isPresent()) {
+		bot.cancel("No clovers found in the inventory");
+		return;
+	    }
+	    clover.get().take();
+	    if(!BotUtil.awaitCursor(gui, true, HAND_WAIT)) {
+		bot.cancel("Could not pick up the clover");
+		return;
+	    }
+	    Gob animal = Targets.gob(target);
+	    if(animal != null) {animal.itemact(0);}
+	}).start(gui.ui, true);
+    }
+
+    private static boolean eatsClover(Gob gob) {
+	String resid = gob.resid();
+	return resid != null
+	    && GobTag.ofType(resid, CLOVER_EATERS)
+	    && !GobTag.ofType(resid, NOT_ALIVE);
+    }
+
+    /**Names the creatures actually standing around, so a miss says why rather
+     * than leaving us guessing at the resource id.*/
+    private static String nearbyKritters(GameUI gui) {
+	try {
+	    String found = gui.ui.sess.glob.oc.stream()
+		.filter(g -> PositionHelper.distanceToPlayer(g) <= FEED_RANGE)
+		.map(Gob::resid)
+		.filter(id -> id != null && id.startsWith("gfx/kritter/"))
+		.distinct()
+		.limit(4)
+		.collect(Collectors.joining(", "));
+	    return found.isEmpty() ? "" : " (saw: " + found + ")";
+	} catch (Exception e) {
+	    return "";
+	}
+    }
+
+    private static Optional<WItem> findClover(GameUI gui) {
+	Collection<Supplier<List<WItem>>> everywhere =
+	    Arrays.asList(unstacked(INVENTORY(gui)), unstacked(BELT(gui)), unstacked(POUCH_CONTENTS(gui)));
+	for (String[] kind : CLOVERS) {
+	    Optional<WItem> found = findFirstMatching(InvHelper.ofType(kind), everywhere);
+	    if(found.isPresent()) {return found;}
+	}
+	return Optional.empty();
+    }
+
     public static void selectFlower(GameUI gui, long gobid, String option) {
 	List<ITarget> targets = gui.ui.sess.glob.oc.stream()
 	    .filter(gob -> gob.id == gobid)
