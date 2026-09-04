@@ -205,7 +205,9 @@ public class Actions {
     }
 
     private static final long INFO_TIMEOUT = 2000;
-    private static final long FILL_WAIT = 800;
+    private static final long FILL_WAIT = 1500;
+    private static final long POLL = 50;
+    private static final long SETTLE = 250;
     private static final long QUALITY_WAIT = 1500;
     private static final long HAND_WAIT = 3000;
     private static final int FILL_TRIES = 3;
@@ -247,13 +249,15 @@ public class Actions {
 	    }
 	    /* Everything below reads off the cursor: putting the container back
 	     * replaces its widget, leaving nothing to ask afterwards. */
-	    double level = heldLevel();
-	    for (int i = 0; i < FILL_TRIES && level < 1; i++) {
+	    for (int i = 0; i < FILL_TRIES; i++) {
+		double before = settledLevel();
+		/* Unknown, or already full - either way stop poking it. Using a
+		 * source on a container that is already full can empty it. */
+		if(before < 0 || before >= 1) {break;}
 		source.use(gui);
 		bot.checkCancelled();
-		double now = awaitLevelAbove(level, FILL_WAIT);
-		if(now <= level) {break;} //source has nothing more to give
-		level = now;
+		double after = settleLevel(before);
+		if(after >= 1 || after <= before) {break;} //full, or nothing more to give
 	    }
 	    if(probe && srcq < 0) {srcq = awaitQuality(QUALITY_WAIT);}
 	    c.putBack();
@@ -315,14 +319,39 @@ public class Actions {
 	    return -1;
 	}
 
-	private double awaitLevelAbove(double was, long timeout) {
-	    long deadline = System.currentTimeMillis() + timeout;
+	/**Level once the tooltip has actually arrived. A container just taken
+	 * onto the cursor reads -1 for a moment, and treating that as a real
+	 * level made the caller fire a second fill at one already filling.*/
+	private double settledLevel() {
+	    long deadline = System.currentTimeMillis() + INFO_TIMEOUT;
 	    while (System.currentTimeMillis() < deadline) {
-		BotUtil.pause(50);
-		double now = heldLevel();
-		if(now > was) {return now;}
+		double l = heldLevel();
+		if(l >= 0) {return l;}
+		BotUtil.pause(POLL);
 	    }
-	    return was;
+	    return -1;
+	}
+
+	/**Waits for the level to reach full or stop moving. Returning on the
+	 * first change instead catches a partial reading part way through the
+	 * fill and leaves the container short.*/
+	private double settleLevel(double before) {
+	    long deadline = System.currentTimeMillis() + FILL_WAIT;
+	    double last = before;
+	    long still = 0;
+	    while (System.currentTimeMillis() < deadline) {
+		BotUtil.pause(POLL);
+		double now = heldLevel();
+		if(now < 0) {continue;}
+		if(now >= 1) {return now;}
+		if(now != last) {
+		    last = now;
+		    still = 0;
+		} else if((still += POLL) >= SETTLE) {
+		    return last;
+		}
+	    }
+	    return last;
 	}
 
 	/**Quality of what we just drew. The content tooltip arrives a beat after
