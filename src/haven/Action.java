@@ -15,6 +15,7 @@ public enum Action {
     ACT_POUCH_1(gui -> gui.eqproxyPouchBack.activate(Equipory.SLOTS.POUCH_RIGHT, 3), "Right pouch", "Right click on pouch slot."),
     ACT_DRINK(Actions::drink, "Drink", "Drinks water."),
     ACT_REFILL_DRINKS(Actions::refillDrinks, "Refill drinks", "Refills all water skins, flasks and jugs from nearby barrel or water tile."),
+    ACT_FILL_WATER(Actions::fillWaterContainers, "Fill water containers", "Fills every flask, skin, jug, cup and bucket you carry to the brim from the water source you are standing next to. Dumps water that is worse than the source first, so you don't dilute a good barrel into your flasks."),
     OPEN_QUICK_CRAFT(GameUI::toggleCraftList, "Open craft list", "Opens list of items you can craft. Start typing to narrow the list. Press Enter or double-click to select recipe."),
     OPEN_QUICK_BUILD(GameUI::toggleBuildList, "Open building list", "Opens list of objects you can build. Start typing to narrow the list. Press Enter or double-click to select building."),
     OPEN_QUICK_ACTION(GameUI::toggleActList, "Open actions list", "Opens list of actions you can perform. Start typing to narrow the list. Press Enter or double-click to perform action."),

@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class InvHelper {
     public static Predicate<WItem> HAS_TEA = contains(ItemData.TEA);
@@ -93,6 +94,58 @@ public class InvHelper {
 	return fullness == null || (item.contains.get().is(what) && fullness.cur != fullness.max);
     }
     
+    /**Every place on the character that can hold a fillable container.*/
+    static List<ContainedItem> waterContainers(GameUI gui) {
+	return Stream.of(
+		HANDS_CONTAINED(gui).get().stream(),
+		BELT_CONTAINED(gui).get().stream(),
+		POUCHES_CONTAINED(gui).get().stream(),
+		INVENTORY_CONTAINED(gui).get().stream()
+	    ).flatMap(x -> x)
+	    .filter(c -> isDrinkContainer(c) || isBucket(c))
+	    .collect(Collectors.toList());
+    }
+
+    /**Quality of whatever is in the container, or -1 if it is empty or the
+     * quality isn't stated.*/
+    static double contentQuality(GItem item) {
+	if(item == null) {return -1;}
+	ItemData.Content content = item.contains.get();
+	if(content == null || content.empty()) {return -1;}
+	QualityList.Quality q = content.q.single();
+	return q != null ? q.value : -1;
+    }
+
+    static double contentQuality(WItem item) {
+	return contentQuality(item.item);
+    }
+
+    static boolean holdsWater(WItem item) {
+	ItemData.Content content = item.contains.get();
+	return content != null && !content.empty() && content.is(ItemData.WATER);
+    }
+
+    static boolean isFull(WItem item) {
+	return !isNotFull(item);
+    }
+
+    /**Item info arrives asynchronously and AttrCache quietly answers with its
+     * default while it is still loading - which reads exactly like an empty
+     * container. Wait for the real thing before judging one.*/
+    static boolean awaitInfo(WItem item, long timeout) {
+	long deadline = System.currentTimeMillis() + timeout;
+	while (System.currentTimeMillis() < deadline) {
+	    if(item.disposed()) {return false;}
+	    try {
+		item.item.info();
+		return true;
+	    } catch (Loading ignored) {
+		BotUtil.pause(20);
+	    }
+	}
+	return false;
+    }
+
     static boolean isNotFull(ContainedItem item) {
 	return isNotFull(item.item);
     }

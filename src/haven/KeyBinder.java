@@ -81,6 +81,7 @@ public class KeyBinder {
 	add(KeyEvent.VK_Q, ALT,   BOT_PICK_ALL_HERBS);
     	add(KeyEvent.VK_D, ALT,   ACT_DRINK);
     	add(ACT_REFILL_DRINKS);
+	add(ACT_FILL_WATER);
 	add(KeyEvent.VK_W, ALT,   BOT_OPEN_GATE);
 	add(KeyEvent.VK_Q, CTRL,  BOT_MOUNT_HORSE);
 	add(KeyEvent.VK_C, ALT,   OPEN_QUICK_CRAFT);

@@ -1,6 +1,7 @@
 package auto;
 
 import haven.*;
+import haven.res.ui.tt.level.Level;
 import me.ender.ClientUtils;
 import me.ender.ItemHelpers;
 
@@ -143,6 +144,248 @@ public class Actions {
 	refillBot.start(gui.ui, true);
     }
     
+    /**Water containers hold their contents at a quality of their own, and
+     * topping a poor one up from a better source just averages the two down.
+     * So dump anything worse than the source before refilling it.*/
+    public static void fillWaterContainers(GameUI gui) {
+	if(gui.hand() != null || gui.cursor != null) {
+	    gui.error("You must have empty cursor to fill water containers!");
+	    return;
+	}
+
+	final WaterSource source = WaterSource.find(gui);
+	if(source == null) {
+	    gui.error("You must stand next to a barrel, cistern, well or fresh water to fill containers!");
+	    return;
+	}
+
+	final List<InvHelper.ContainedItem> containers = InvHelper.waterContainers(gui);
+	if(containers.isEmpty()) {
+	    gui.error("No water containers found in hands, belt, pouches or inventory!");
+	    return;
+	}
+
+	Bot.execute((t, bot) -> {
+	    Refill refill = new Refill(bot, source);
+
+	    /* Read every container up front: taking one destroys and recreates
+	     * its widget, so anything asked afterwards is about a dead item. */
+	    List<Candidate> empty = new ArrayList<>(), partial = new ArrayList<>();
+	    for (InvHelper.ContainedItem c : containers) {
+		if(c.itemDisposed() || c.containerDisposed()) {continue;}
+		if(!InvHelper.awaitInfo(c.item, INFO_TIMEOUT)) {continue;}
+		if(InvHelper.isEmpty(c.item)) {
+		    empty.add(new Candidate(c, -1, false));
+		} else if(InvHelper.holdsWater(c.item)) {
+		    partial.add(new Candidate(c, InvHelper.contentQuality(c.item), InvHelper.isFull(c.item)));
+		} else {
+		    //someone's tea is not ours to pour out
+		    refill.skipped++;
+		}
+	    }
+
+	    /* Empty ones first: they need no decision, and the first one filled
+	     * tells us what the source is worth when the object itself has
+	     * never been inspected, which is what the rest compares against. */
+	    for (Candidate cand : empty) {
+		if(!refill.fill(cand.c, true)) {return;}
+	    }
+
+	    for (Candidate cand : partial) {
+		boolean worse = refill.srcq >= 0 && cand.q >= 0 && cand.q < refill.srcq;
+		if(!worse && cand.full) {continue;}
+		if(worse && !refill.empty(cand.c)) {return;}
+		//a top-up mixes old water in, so it says nothing about the source
+		if(!refill.fill(cand.c, worse)) {return;}
+	    }
+
+	    gui.msg(refill.report(), GameUI.MsgType.INFO);
+	}).start(gui.ui, true);
+    }
+
+    private static final long INFO_TIMEOUT = 2000;
+    private static final long FILL_WAIT = 800;
+    private static final long QUALITY_WAIT = 1500;
+    private static final long HAND_WAIT = 3000;
+    private static final int FILL_TRIES = 3;
+
+    private static class Candidate {
+	final InvHelper.ContainedItem c;
+	final double q;
+	final boolean full;
+
+	Candidate(InvHelper.ContainedItem c, double q, boolean full) {
+	    this.c = c;
+	    this.q = q;
+	    this.full = full;
+	}
+    }
+
+    private static class Refill {
+	private final Bot bot;
+	private final GameUI gui;
+	private final WaterSource source;
+	double srcq;
+	int filled, emptied, skipped;
+
+	Refill(Bot bot, WaterSource source) {
+	    this.bot = bot;
+	    this.gui = bot.gui();
+	    this.source = source;
+	    this.srcq = source.quality();
+	}
+
+	/**Fills one container. {@code probe} says the container started out
+	 * empty, so what ends up in it is pure source water and worth reading
+	 * the quality off when the source itself never reported one.*/
+	boolean fill(InvHelper.ContainedItem c, boolean probe) throws InterruptedException {
+	    c.take();
+	    if(!BotUtil.awaitCursor(gui, true, HAND_WAIT)) {
+		bot.cancel("Could not pick up a container");
+		return false;
+	    }
+	    /* Everything below reads off the cursor: putting the container back
+	     * replaces its widget, leaving nothing to ask afterwards. */
+	    double level = heldLevel();
+	    for (int i = 0; i < FILL_TRIES && level < 1; i++) {
+		source.use(gui);
+		bot.checkCancelled();
+		double now = awaitLevelAbove(level, FILL_WAIT);
+		if(now <= level) {break;} //source has nothing more to give
+		level = now;
+	    }
+	    if(probe && srcq < 0) {srcq = awaitQuality(QUALITY_WAIT);}
+	    c.putBack();
+	    if(!BotUtil.awaitCursor(gui, false, HAND_WAIT)) {
+		bot.cancel("Could not put a container back");
+		return false;
+	    }
+	    filled++;
+	    bot.checkCancelled();
+	    return true;
+	}
+
+	boolean empty(InvHelper.ContainedItem c) {
+	    String name = ClientUtils.prettyResName(c.item.item.resname());
+	    if(!BotUtil.chooseFlower(new ItemTarget(c.item), "Empty")) {
+		bot.cancel(String.format("Could not empty %s", name));
+		return false;
+	    }
+	    long deadline = System.currentTimeMillis() + INFO_TIMEOUT;
+	    while (System.currentTimeMillis() < deadline) {
+		if(c.itemDisposed()) {break;}
+		if(InvHelper.isEmpty(c.item)) {
+		    emptied++;
+		    return true;
+		}
+		BotUtil.pause(50);
+	    }
+	    bot.cancel(String.format("Could not empty %s", name));
+	    return false;
+	}
+
+	String report() {
+	    if(filled == 0) {
+		return skipped > 0
+		    ? String.format("Nothing to fill - %d container(s) hold something other than water.", skipped)
+		    : "Nothing to fill - your water containers are already full.";
+	    }
+	    StringBuilder sb = new StringBuilder(String.format("Filled %d container(s)", filled));
+	    if(emptied > 0) {sb.append(String.format(", dumped %d of worse water", emptied));}
+	    if(skipped > 0) {sb.append(String.format(", left %d holding something else alone", skipped));}
+	    if(srcq < 0) {sb.append(" (source quality unknown, so nothing was dumped)");}
+	    return sb.append('.').toString();
+	}
+
+	private GItem held() {
+	    GameUI.DraggedItem drag = gui.hand();
+	    return drag != null ? drag.item : null;
+	}
+
+	/**How full the container on the cursor is, 0..1, or -1 while unknown.*/
+	private double heldLevel() {
+	    GItem item = held();
+	    if(item == null) {return -1;}
+	    try {
+		Level level = ItemInfo.find(Level.class, item.info());
+		if(level == null) {return 0;} //no level meter at all means empty
+		return level.max > 0 ? level.cur / level.max : 1;
+	    } catch (Loading ignored) {}
+	    return -1;
+	}
+
+	private double awaitLevelAbove(double was, long timeout) {
+	    long deadline = System.currentTimeMillis() + timeout;
+	    while (System.currentTimeMillis() < deadline) {
+		BotUtil.pause(50);
+		double now = heldLevel();
+		if(now > was) {return now;}
+	    }
+	    return was;
+	}
+
+	/**Quality of what we just drew. The content tooltip arrives a beat after
+	 * the level does, so give it a moment rather than reading once and
+	 * reporting the source as unknown.*/
+	private double awaitQuality(long timeout) {
+	    long deadline = System.currentTimeMillis() + timeout;
+	    while (System.currentTimeMillis() < deadline) {
+		double q = InvHelper.contentQuality(held());
+		if(q >= 0) {return q;}
+		BotUtil.pause(50);
+	    }
+	    return -1;
+	}
+    }
+
+    /**Anything the game lets you fill a container from where you stand.*/
+    private static class WaterSource {
+	//holds fresh water but carries no content overlay to tag it with
+	private static final String[] STRUCTURES = {
+	    "gfx/terobjs/cistern",
+	    "gfx/terobjs/well",
+	    "gfx/terobjs/bellfountain",
+	    "gfx/terobjs/wonders/wellspring",
+	};
+	private static final double REACH = 32;
+
+	private final Gob gob;
+	private final Coord2d tile;
+
+	private WaterSource(Gob gob, Coord2d tile) {
+	    this.gob = gob;
+	    this.tile = tile;
+	}
+
+	static WaterSource find(GameUI gui) {
+	    List<ITarget> objs = getNearest(gui, 1, REACH,
+		gob -> gob.is(GobTag.HAS_WATER) || GobTag.ofType(gob.resid(), STRUCTURES));
+	    if(!objs.isEmpty()) {
+		Gob gob = Targets.gob(objs.get(0));
+		if(gob != null) {return new WaterSource(gob, null);}
+	    }
+	    if(MapHelper.isPlayerOnFreshWaterTile(gui)) {
+		return new WaterSource(null, gui.map.player().rc);
+	    }
+	    Coord2d nearby = MapHelper.nearbyWaterTile(gui);
+	    return nearby != null ? new WaterSource(null, nearby) : null;
+	}
+
+	/**Quality of the water on offer, or -1 when there is no way to know -
+	 * an object only reports it once inspected, and tiles never do.*/
+	double quality() {
+	    return (gob != null && gob.info.q() > 0) ? gob.info.q() : -1;
+	}
+
+	void use(GameUI gui) {
+	    if(gob != null) {
+		gob.itemact(UI.MOD_META);
+	    } else {
+		gui.map.wdgmsg("itemact", Coord.z, tile.floor(OCache.posres), 0);
+	    }
+	}
+    }
+
     public static void selectFlower(GameUI gui, long gobid, String option) {
 	List<ITarget> targets = gui.ui.sess.glob.oc.stream()
 	    .filter(gob -> gob.id == gobid)

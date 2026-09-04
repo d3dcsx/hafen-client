@@ -94,6 +94,9 @@ public class GeneralGobInfo extends GobInfo {
 	return -1;
     }
 
+    /**Inspected quality of this object, or 0 if it has never been inspected.*/
+    public int q() {return q;}
+
     public void setQ(int q) {
 	gobQ.put(gob.id, q);
 	this.q = q;
